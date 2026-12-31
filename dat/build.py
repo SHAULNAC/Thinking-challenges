@@ -6,6 +6,7 @@ into Pages-compatible files; the word list is packaged as ZIP for delivery.
 """
 from pathlib import Path
 import json
+import hashlib
 import struct
 import urllib.request
 import zipfile
@@ -22,14 +23,21 @@ SOURCES = {
     "vectors": BASE + "hebrew_w2v_vectors.npy",
     "license": BASE + "LICENSE-Apache-2.0.txt",
 }
+EXPECTED_SHA256 = {
+    "words": "ce387872ec6a6cebffee13c3abe317cdc79f6bfb5e0c6ad2e643cb9c1a9af643",
+    "vectors": "eb315e22d710cba44c84960abea4f53347d117aa73c08af639c2687c15db0d23",
+}
 
 def download(url, target):
     print("Downloading", url)
     request = urllib.request.Request(url, headers={"User-Agent": "Hebrew-DAT-Cloudflare-Build"})
     with urllib.request.urlopen(request, timeout=180) as response:
         data = response.read()
+    expected = EXPECTED_SHA256.get("words" if target.name == "hebrew_w2v_words.txt" else "vectors" if target.name == "hebrew_w2v_vectors.npy" else "")
+    if expected and hashlib.sha256(data).hexdigest() != expected:
+        raise RuntimeError("SHA-256 verification failed for " + target.name)
     target.write_bytes(data)
-    print("Saved", target.name, len(data), "bytes")
+    print("Saved and verified", target.name, len(data), "bytes")
     return data
 
 # Copy the website shell.
