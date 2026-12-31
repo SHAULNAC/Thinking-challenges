@@ -1,0 +1,1 @@
+This folder is the independent Hebrew DAT site deployed to Cloudflare Pages. The existing repository root and other projects are unchanged.\n
