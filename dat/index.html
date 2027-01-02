@@ -55,7 +55,7 @@
 <section id="results" class="screen hidden panel results"><div class="check">✓</div><div class="kicker">סיימתם את המבחן</div><h2>עשר מילים. עשרה כיוונים.</h2><p class="desc">כאן יוצגו הציון הכללי, המרחק בין כל מעבר והשוואה לממוצע המשתתפים.</p>
 <div class="summary"><div><span>מספר מילים</span><b>10</b></div><div><span>משך המבחן</span><b id="elapsed">—</b></div><div><span>מצב</span><b id="mode">—</b></div></div>
 <div class="resultwords"><div class="listhead"><span>המילים שבחרת</span><span>לפי סדר ההזנה</span></div><div class="resultgrid" id="resultwords"></div></div>
-<div class="score"><div class="scoreicon">◎</div><div style="flex:1"><b id="scoretitle">טוענים את מודל השפה…</b><p id="scorecopy">החישוב נעשה בדפדפן. בטעינה הראשונה יש להמתין להורדת קובצי המודל.</p><div class="loadingbar" id="loadbar"><div id="loadprogress"></div></div><div class="scorevalue hidden" id="scorevalue"></div><div id="saveState" class="save-state">ממתינים לחישוב הציון ולשמירה…</div></div></div>
+<div class="score"><div class="scoreicon">◎</div><div style="flex:1"><b id="scoretitle">טוענים את מודל השפה…</b><p id="scorecopy">החישוב מתבצע בשרת. קובצי המודל נשארים באחסון הפרטי ואינם יורדים למכשיר שלך.</p><div class="loadingbar" id="loadbar"><div id="loadprogress"></div></div><div class="scorevalue hidden" id="scorevalue"></div><div id="saveState" class="save-state">ממתינים לחישוב הציון ולשמירה…</div></div></div>
 <div class="comparison hidden" id="comparison"><b>איך הציון שלך ביחס לממוצע המשתתפים?</b><div class="big" id="comparisonValue"></div><div class="desc" id="comparisonText" style="font-size:12px"></div></div>
 <div class="transitions"><h3>המרחק בין כל שתי מילים עוקבות</h3><p>כל מעבר מוצג בנפרד. ככל שהמספר גבוה יותר, כך המילים רחוקות יותר זו מזו במודל.</p><div class="transition-list" id="transitions"></div></div>
 <p class="desc" style="font-size:11px">הציון הכללי הוא ממוצע המרחקים בין כל 45 זוגות המילים. ציון ההשוואה מציג בכמה אחוזים הציון שלך גבוה או נמוך מהממוצע הקיים — הוא אינו אחוזון או דירוג באוכלוסייה.</p>
@@ -78,11 +78,6 @@ function stopVoice(){if(recognition){try{recognition.stop()}catch{}}voiceActive=
 function startTimer(){stopTimer();timeExpired=false;if(!selected){$('timerbox').classList.add('hidden');return;}$('timerbox').classList.remove('hidden');remaining=selected;$('timer').textContent=fmt(remaining);$('timerbox').classList.remove('urgent');timerId=setInterval(()=>{remaining--; $('timer').textContent=fmt(Math.max(remaining,0));if(remaining<=30)$('timerbox').classList.add('urgent');if(remaining<=0){stopTimer();timeExpired=true;stopVoice();toast('הזמן הסתיים. אפשר להשלים את המילים, והמבחן יסומן כחריגה מהזמן.');}},1000);}
 function begin(){const age=Number($('age').value),gender=$('gender').value;if(!Number.isInteger(age)||age<8||age>120){toast('יש להזין גיל תקין');$('age').focus();return;}if(!gender){toast('יש לבחור מין');$('gender').focus();return;}if(!$('dataConsent').checked){toast('כדי להמשיך יש לאשר את שמירת הנתונים');return;}demographics={age,gender};words=[];lastResult=null;started=Date.now();$('word').value='';render();show('test');startTimer();setTimeout(()=>$('word').focus(),200);}
 function finish(){if(words.length!==10){toast('צריך להזין עשר מילים לפני הסיום');return;}stopTimer();stopVoice();ended=Date.now();const result={date:new Date().toISOString(),words:[...words],elapsedSeconds:Math.round((ended-started)/1000),mode:selected?' '+selected/60+' דקות':'ללא הגבלת זמן',timedOut:timeExpired};lastResult=result;try{const all=JSON.parse(localStorage.getItem('dat_results')||'[]');all.push(result);localStorage.setItem('dat_results',JSON.stringify(all));}catch{}$('elapsed').textContent=fmt(result.elapsedSeconds);$('mode').textContent=result.mode+(timeExpired?' · חריגה מהזמן':'');$('resultwords').innerHTML=words.map((w,i)=>'<div class="resultword"><small>'+String(i+1).padStart(2,'0')+'</small> <span></span></div>').join('');[...$('resultwords').querySelectorAll('span')].forEach((x,i)=>x.textContent=words[i]);show('results');score();}
-function half(h){const s=(h&0x8000)?-1:1,e=(h>>10)&31,f=h&1023;if(e===0)return s*Math.pow(2,-14)*(f/1024);if(e===31)return f?NaN:s*Infinity;return s*Math.pow(2,e-15)*(1+f/1024);}
-let model=null;
-async function getBuffer(url,onprogress){const r=await fetch(url);if(!r.ok)throw Error('טעינת קובץ נכשלה: '+url+' ('+r.status+')');const total=Number(r.headers.get('content-length'))||0;if(!r.body)return r.arrayBuffer();const rd=r.body.getReader(),chunks=[];let n=0;while(true){const x=await rd.read();if(x.done)break;chunks.push(x.value);n+=x.value.byteLength;if(onprogress)onprogress(n,total);}const all=new Uint8Array(n);let p=0;for(const c of chunks){all.set(c,p);p+=c.length;}return all.buffer;}
-async function extractZip(buf){const v=new DataView(buf);if(v.getUint32(0,true)!==0x04034b50)throw Error('קובץ המילים אינו ZIP תקין');const method=v.getUint16(8,true),size=v.getUint32(18,true),nl=v.getUint16(26,true),el=v.getUint16(28,true),start=30+nl+el,raw=buf.slice(start,start+size);if(method===0)return new TextDecoder().decode(raw);if(method!==8||!('DecompressionStream'in window))throw Error('אין תמיכה בחילוץ ZIP בדפדפן זה');return new TextDecoder().decode(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());}
-async function loadModel(){if(model)return model;$('scoretitle').textContent='טוענים את מודל השפה…';$('scorecopy').textContent='מורידים את רשימת המילים ואת קובצי הווקטורים. בטעינה הראשונה ההמתנה עשויה להימשך.';const manifest=await (await fetch('assets/manifest.json')).json();const txt=await extractZip(await getBuffer('assets/words.zip'));const vocab=txt.replace(/^\uFEFF/,'').split(/\r?\n/);if(vocab[vocab.length-1]==='')vocab.pop();if(vocab.length!==manifest.wordCount)throw Error('מספר המילים אינו תואם למודל');const index=new Map();vocab.forEach((w,i)=>{const k=norm(w);if(k&&!index.has(k))index.set(k,i);});let loaded=0;const parts=await Promise.all(manifest.chunks.map(async c=>{const b=await getBuffer('assets/'+c.file,n=>{const total=manifest.chunks.reduce((a,x)=>a+x.bytes,0);$('loadprogress').style.width=Math.min(100,(loaded+n)/total*100)+'%';});loaded+=c.bytes;$('loadprogress').style.width=(loaded/manifest.chunks.reduce((a,x)=>a+x.bytes,0)*100)+'%';return new Uint8Array(b);}));const total=parts.reduce((a,x)=>a+x.length,0),bytes=new Uint8Array(total);let off=0;for(const p of parts){bytes.set(p,off);off+=p.length;}if(total!==manifest.wordCount*manifest.dimensions*2)throw Error('גודל הווקטורים אינו תואם');model={index,bits:new Uint16Array(bytes.buffer),dims:manifest.dimensions};return model;}
 function renderTransitions(pairs){
  const box=$('transitions');box.innerHTML='';
  for(let i=0;i<9;i++){
@@ -97,42 +92,43 @@ function renderTransitions(pairs){
   card.append(top,wordsLine,meter);box.append(card);
  }
 }
-async function saveResult(mean,pairs){
- const state=$('saveState');state.textContent='שומרים את התוצאה במסד הנתונים…';state.className='save-state';
+async function score(){
+ const title=$('scoretitle'),copy=$('scorecopy'),val=$('scorevalue');
+ val.classList.add('hidden');$('loadbar').classList.remove('hidden');$('loadprogress').style.width='35%';$('comparison').classList.add('hidden');$('transitions').innerHTML='';
+ title.textContent='מחשבים את המרחקים…';
+ copy.textContent='עשר המילים נשלחות לשרת. המודל עצמו נשאר פרטי ואינו נשלח לדפדפן.';
  try{
-  const response=await fetch('/api/submit',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({age:demographics.age,gender:demographics.gender,words:[...words],pairs,elapsedSeconds:Math.round((ended-started)/1000),timedOut:timeExpired})});
-  const data=await response.json();if(!response.ok||!data.saved)throw Error(data.error||'השמירה נכשלה');
-  state.textContent='התוצאה נשמרה בהצלחה';state.className='save-state ok';
-  if(data.sampleSize>0&&Number.isFinite(data.averageScore)){
-   const pct=data.differencePercent,abs=Math.abs(pct);
+  const response=await fetch('/api/score',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({
+   age:demographics.age,gender:demographics.gender,words:[...words],
+   elapsedSeconds:Math.round((ended-started)/1000),timedOut:timeExpired
+  })});
+  const data=await response.json();
+  if(!response.ok||!Number.isFinite(data.meanScore))throw Error(data.error||'לא ניתן לחשב ציון');
+  $('loadprogress').style.width='100%';
+  title.textContent='המרחק הסמנטי הממוצע';
+  copy.textContent='ממוצע מרחקי הקוסינוס בין כל 45 זוגות המילים, שחושב בצד השרת.';
+  val.textContent=data.meanScore.toFixed(3);val.classList.remove('hidden');$('loadbar').classList.add('hidden');
+  renderTransitions(data.pairs||[]);
+  const state=$('saveState');
+  if(data.saved){state.textContent='התוצאה נשמרה בהצלחה';state.className='save-state ok';}
+  else{state.textContent='הציון חושב, אך השמירה נכשלה: '+(data.error||'שגיאה לא ידועה');state.className='save-state error';}
+  if(data.saved&&data.sampleSize>0&&Number.isFinite(data.averageScore)){
+   const pct=Number(data.differencePercent||0),abs=Math.abs(pct);
    $('comparisonValue').textContent=(pct>0?'+':pct<0?'−':'')+abs.toFixed(1)+'%';
    $('comparisonText').textContent=pct>0?'הציון שלך גבוה ב־'+abs.toFixed(1)+'% מהממוצע של '+data.sampleSize+' משתתפים קודמים.':pct<0?'הציון שלך נמוך ב־'+abs.toFixed(1)+'% מהממוצע של '+data.sampleSize+' משתתפים קודמים.':'הציון שלך שווה לממוצע של '+data.sampleSize+' משתתפים קודמים.';
    $('comparison').classList.remove('hidden');
-  }else{
+  }else if(data.saved){
    $('comparisonValue').textContent='נבנה בהמשך';
    $('comparisonText').textContent='את/ה בין המשתתפים הראשונים. לאחר שיצטברו תוצאות נוספות נוכל להציג השוואה לממוצע הכללי.';
    $('comparison').classList.remove('hidden');
   }
- }catch(e){state.textContent='הציון חושב, אך לא הצלחנו לשמור אותו: '+(e.message||'שגיאת רשת');state.className='save-state error';}
-}
-async function score(){
- const title=$('scoretitle'),copy=$('scorecopy'),val=$('scorevalue');
- val.classList.add('hidden');$('loadbar').classList.remove('hidden');$('loadprogress').style.width='0%';$('comparison').classList.add('hidden');$('transitions').innerHTML='';
- try{
-  const m=await loadModel();
-  const vec=words.map(w=>{const row=m.index.get(norm(w));if(row===undefined)return null;const v=new Float32Array(m.dims);let norm2=0,start=row*m.dims;for(let k=0;k<m.dims;k++){const x=half(m.bits[start+k]);v[k]=x;norm2+=x*x;}return {v,norm:Math.sqrt(norm2)};});
-  const missing=words.filter((w,i)=>!vec[i]);
-  if(missing.length){title.textContent='חלק מהמילים לא נמצאו במודל';copy.textContent='לא נמצאו: '+missing.join(', ')+'. חזרו למבחן ונסו מילה אחרת או כתיב אחר.';$('loadbar').classList.add('hidden');$('saveState').textContent='לא נשמרה תוצאה, כי לא ניתן לחשב ציון מלא.';return;}
-  let sum=0;const pairData=[];
-  for(let i=0;i<vec.length;i++)for(let j=i+1;j<vec.length;j++){
-   let dot=0;for(let k=0;k<m.dims;k++)dot+=vec[i].v[k]*vec[j].v[k];
-   const distance=1-Math.max(-1,Math.min(1,dot/(vec[i].norm*vec[j].norm||1)));
-   pairData.push({i,j,distance});sum+=distance;
-  }
-  const mean=sum/pairData.length;
-  title.textContent='המרחק הסמנטי הממוצע';copy.textContent='ממוצע מרחקי הקוסינוס בין כל 45 זוגות המילים.';val.textContent=mean.toFixed(3);val.classList.remove('hidden');$('loadbar').classList.add('hidden');
-  renderTransitions(pairData);await saveResult(mean,pairData);
- }catch(e){title.textContent='לא הצלחנו לטעון את מודל הניקוד';copy.textContent=(e&&e.message?e.message:'שגיאה לא ידועה')+'. אפשר לנסות לרענן את הדף ולהריץ שוב.';$('loadbar').classList.add('hidden');$('saveState').textContent='לא חושב ציון ולכן התוצאה לא נשמרה.';$('saveState').className='save-state error';}
+ }catch(e){
+  title.textContent='לא הצלחנו לחשב את הציון';
+  copy.textContent=(e&&e.message?e.message:'שגיאה לא ידועה')+'. אפשר לנסות שוב מאוחר יותר.';
+  $('loadbar').classList.add('hidden');
+  $('saveState').textContent='לא חושב ציון ולכן התוצאה לא נשמרה.';
+  $('saveState').className='save-state error';
+ }
 }
 $('start').onclick=()=>show('setup');$('home').onclick=e=>{e.preventDefault();stopTimer();stopVoice();show('intro');};$('back').onclick=()=>show('intro');document.querySelectorAll('.time').forEach(b=>b.onclick=()=>{selected=Number(b.dataset.time);document.querySelectorAll('.time').forEach(x=>x.classList.toggle('selected',x===b));});$('begin').onclick=begin;$('add').onclick=()=>addWord($('word').value);$('word').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();addWord($('word').value);}};$('wordlist').onclick=e=>{const b=e.target.closest('[data-remove]');if(!b)return;words.splice(Number(b.dataset.remove),1);render();};$('finish').onclick=finish;$('cancel').onclick=()=>{if(confirm('לצאת מהמבחן? המילים שהוזנו לא יישמרו.')){stopTimer();stopVoice();show('intro');}};$('again').onclick=()=>show('setup');$('download').onclick=()=>{const blob=new Blob([JSON.stringify(lastResult||{words},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='dat-result.json';a.click();URL.revokeObjectURL(url);};
 $('voice').onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){toast('הדפדפן אינו תומך בהכתבה. אפשר להשתמש בהכתבה של המכשיר.');return;}if(voiceActive){stopVoice();return;}recognition=new SR();recognition.lang='he-IL';recognition.continuous=false;recognition.interimResults=false;recognition.onstart=()=>{voiceActive=true;$('voice').classList.add('recording');$('voice').textContent='מקשיבים… לחצו לעצירה';};recognition.onresult=e=>{const t=e.results?.[0]?.[0]?.transcript||'';if(t.trim())addWord(t.trim().split(/\s+/)[0]);};recognition.onerror=e=>$('voicestatus').textContent=e.error==='not-allowed'?'נדרשת הרשאת מיקרופון':'לא ניתן לזהות קול';recognition.onend=()=>{voiceActive=false;$('voice').classList.remove('recording');$('voice').textContent='● הכתבה קולית';};try{recognition.start();}catch{toast('לא ניתן להפעיל את המיקרופון כרגע');}};
