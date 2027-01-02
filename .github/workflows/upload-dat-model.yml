@@ -2,11 +2,6 @@ name: Upload private DAT model to R2
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "dat/model_upload.py"
-      - ".github/workflows/upload-dat-model.yml"
 
 permissions:
   contents: read
