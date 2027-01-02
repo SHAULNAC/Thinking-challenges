@@ -49,5 +49,4 @@ if len(words.splitlines()) != 341105:
 
 (OUT / "words.txt").write_bytes(words)
 (OUT / "vectors.bin").write_bytes(vectors)
-(OUT / "LICENSE-Apache-2.0.txt").write_bytes(download("LICENSE-Apache-2.0.txt", "license") if False else b"")
 print(f"Verified {len(words.splitlines())} words and {len(vectors)} vector bytes.")
